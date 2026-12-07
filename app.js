@@ -4,25 +4,33 @@ const AIR_DENSITY = 1.225;
 const DRAG_COEFFICIENT = 0.47;
 const INTEGRATION_STEP = 0.01;
 const MAX_SIMULATION_TIME = 60;
+const HORIZONTAL_SIMULATION_DURATION = 5;
 const CHART_OPTIONS = {
-  height: { title: "Altura", unit: "m" },
-  horizontalPosition: { title: "Posición horizontal", unit: "m" },
-  velocity: { title: "Velocidad vertical", unit: "m/s" },
-  horizontalVelocity: { title: "Velocidad horizontal", unit: "m/s" },
+  height: { title: "Altura", unit: "m", mode: "freeFall" },
+  horizontalPosition: { title: "Posición horizontal", unit: "m", mode: "horizontal" },
+  velocity: { title: "Velocidad vertical", unit: "m/s", mode: "freeFall" },
+  horizontalVelocity: { title: "Velocidad horizontal", unit: "m/s", mode: "horizontal" },
 };
+const RESULT_SELECTORS = [
+  ["#result-one-label", "#result-one", "#result-one-unit"],
+  ["#result-two-label", "#result-two", "#result-two-unit"],
+  ["#result-three-label", "#result-three", "#result-three-unit"],
+  ["#result-four-label", "#result-four", "#result-four-unit"],
+];
 const INITIAL_VALUES = {
   mass: 2,
-  initialVelocity: 12,
+  initialVelocity: 0,
   horizontalVelocity: 8,
   acceleration: 0,
   horizontalAcceleration: 0,
   force: 0,
   gravity: 9.81,
   area: 0.05,
-  initialHeight: 0,
+  initialHeight: 10,
 };
 
 const form = document.querySelector("#parameters-form");
+const modeSelector = document.querySelector(".motion-mode-selector");
 const formMessage = document.querySelector("#form-message");
 const animationCanvas = document.querySelector("#animation-canvas");
 const chartCanvas = document.querySelector("#chart-canvas");
@@ -45,6 +53,8 @@ const inputFields = Object.fromEntries(
 );
 
 let currentParameters = { ...INITIAL_VALUES };
+let selectedMode = "freeFall";
+currentParameters.mode = selectedMode;
 let savedScenarios = [];
 let selectedChart = "height";
 let animationProgress = 0;
@@ -55,8 +65,18 @@ const trajectoryCache = new WeakMap();
 
 function readParameters() {
   const parameters = {};
+  const activeFields =
+    selectedMode === "horizontal"
+      ? new Set(["mass", "horizontalVelocity", "horizontalAcceleration", "area"])
+      : new Set(["mass", "initialVelocity", "acceleration", "force", "gravity", "area", "initialHeight"]);
 
   for (const [key, input] of Object.entries(inputFields)) {
+    if (!activeFields.has(key)) {
+      parameters[key] = Number(input.value);
+      input.setAttribute("aria-invalid", "false");
+      continue;
+    }
+
     const rawValue = input.value.trim();
     const value = Number(rawValue);
     const valid = rawValue !== "" && Number.isFinite(value) && input.validity.valid;
@@ -70,6 +90,7 @@ function readParameters() {
     parameters[key] = value;
   }
 
+  parameters.mode = selectedMode;
   const trajectory = getTrajectory(parameters);
   if (
     !trajectory.points.every((point) =>
@@ -97,9 +118,13 @@ function getTrajectory(parameters) {
 
   const dragScale =
     (0.5 * AIR_DENSITY * DRAG_COEFFICIENT * parameters.area) / parameters.mass;
-  const baseVerticalAcceleration =
-    parameters.acceleration + parameters.force / parameters.mass - parameters.gravity;
-  const baseHorizontalAcceleration = parameters.horizontalAcceleration;
+  const isHorizontal = parameters.mode === "horizontal";
+  const baseVerticalAcceleration = isHorizontal
+    ? 0
+    : parameters.acceleration + parameters.force / parameters.mass - parameters.gravity;
+  const baseHorizontalAcceleration = isHorizontal
+    ? parameters.horizontalAcceleration
+    : 0;
   const accelerationAt = (horizontalVelocity, velocity) => {
     const speed = Math.hypot(horizontalVelocity, velocity);
     return {
@@ -143,15 +168,23 @@ function getTrajectory(parameters) {
   const points = [
     makePoint(0, {
       horizontalPosition: 0,
-      height: parameters.initialHeight,
-      horizontalVelocity: parameters.horizontalVelocity,
-      velocity: parameters.initialVelocity,
+      height: isHorizontal ? 0 : parameters.initialHeight,
+      horizontalVelocity: isHorizontal ? parameters.horizontalVelocity : 0,
+      velocity: isHorizontal ? 0 : parameters.initialVelocity,
     }),
   ];
   let position = points[0];
-  const steps = Math.ceil(MAX_SIMULATION_TIME / INTEGRATION_STEP);
+  const simulationDuration = isHorizontal
+    ? HORIZONTAL_SIMULATION_DURATION
+    : MAX_SIMULATION_TIME;
+  const steps = Math.ceil(simulationDuration / INTEGRATION_STEP);
 
-  if (position.height === 0 && position.velocity <= 0 && position.acceleration < 0) {
+  if (
+    !isHorizontal &&
+    position.height === 0 &&
+    position.velocity <= 0 &&
+    position.acceleration < 0
+  ) {
     points.push({ ...position, time: INTEGRATION_STEP, height: 0 });
     const trajectory = { points, duration: INTEGRATION_STEP };
     trajectoryCache.set(parameters, trajectory);
@@ -170,12 +203,12 @@ function getTrajectory(parameters) {
         (k1[key] + 2 * k2[key] + 2 * k3[key] + k4[key]) / 6,
       ]),
     );
-    const nextPosition = makePoint(
-      position.time + dt,
-      addRates(position, weightedRates, dt),
-    );
+    const nextTime =
+      index === steps - 1 ? simulationDuration : position.time + dt;
+    const nextPosition = makePoint(nextTime, addRates(position, weightedRates, dt));
 
     if (
+      !isHorizontal &&
       nextPosition.time > 0 &&
       position.height >= 0 &&
       nextPosition.height <= 0 &&
@@ -274,16 +307,27 @@ function formatNumber(value) {
 function updateResults(parameters) {
   const duration = getSimulationDuration(parameters);
   const result = calculateMotion(parameters, duration);
-  const maximumHeight = getTrajectory(parameters).points.reduce(
-    (maximum, point) => Math.max(maximum, point.height),
-    0,
-  );
-  document.querySelector("#range-result").textContent = formatNumber(result.horizontalPosition);
-  document.querySelector("#maximum-height-result").textContent = formatNumber(maximumHeight);
-  document.querySelector("#flight-time-result").textContent = formatNumber(duration);
-  document.querySelector("#impact-speed-result").textContent = formatNumber(
-    Math.hypot(result.horizontalVelocity, result.velocity),
-  );
+  const metrics =
+    parameters.mode === "horizontal"
+      ? [
+          ["DESPLAZAMIENTO HORIZONTAL", result.horizontalPosition, "metros"],
+          ["VELOCIDAD HORIZONTAL FINAL", result.horizontalVelocity, "metros por segundo"],
+          ["TIEMPO SIMULADO", duration, "segundos"],
+          ["ACELERACIÓN HORIZONTAL FINAL", result.horizontalAcceleration, "metros por segundo²"],
+        ]
+      : [
+          ["DISTANCIA DE CAÍDA", parameters.initialHeight, "metros"],
+          ["VELOCIDAD DE IMPACTO", Math.abs(result.velocity), "metros por segundo"],
+          ["TIEMPO DE CAÍDA", duration, "segundos"],
+          ["ACELERACIÓN VERTICAL FINAL", result.acceleration, "metros por segundo²"],
+        ];
+
+  for (const [index, [label, value, unit]] of metrics.entries()) {
+    const [labelSelector, valueSelector, unitSelector] = RESULT_SELECTORS[index];
+    document.querySelector(labelSelector).textContent = label;
+    document.querySelector(valueSelector).textContent = formatNumber(value);
+    document.querySelector(unitSelector).textContent = unit;
+  }
   playbackTime.innerHTML = `${formatNumber(animationProgress * duration)} <span>/ ${formatNumber(duration)} s</span>`;
   stageTime.textContent = `t = ${formatNumber(animationProgress * duration)} s`;
   progressBar.style.width = `${animationProgress * 100}%`;
@@ -304,7 +348,10 @@ function getCanvasContext(canvas) {
 }
 
 function getVisibleScenarios() {
-  return [...savedScenarios, { name: "Escenario actual", parameters: currentParameters, color: COLORS[0] }];
+  return [
+    ...savedScenarios.filter(({ parameters }) => parameters.mode === selectedMode),
+    { name: "Escenario actual", parameters: currentParameters, color: COLORS[0] },
+  ];
 }
 
 function getMotionBounds(scenarios) {
@@ -565,11 +612,15 @@ function renderComparisonTable() {
     nameCell.append(scenarioName);
 
     row.append(nameCell);
+    const motionCell = document.createElement("td");
+    motionCell.textContent =
+      parameters.mode === "horizontal" ? "Horizontal" : "Caída libre";
+    row.append(motionCell);
     for (const value of [
       `${formatNumber(parameters.mass)} kg`,
       `${formatNumber(duration)} s`,
-      `${formatNumber(result.horizontalPosition)} m`,
-      `${formatNumber(Math.hypot(result.horizontalVelocity, result.velocity))} m/s`,
+      `${formatNumber(parameters.mode === "horizontal" ? result.horizontalPosition : parameters.initialHeight)} m`,
+      `${formatNumber(Math.abs(parameters.mode === "horizontal" ? result.horizontalVelocity : result.velocity))} m/s`,
     ]) {
       const cell = document.createElement("td");
       cell.textContent = value;
@@ -644,6 +695,60 @@ function animate(timestamp) {
   renderAnimationFrame();
   animationFrame = requestAnimationFrame(animate);
 }
+
+function updateModeControls() {
+  for (const button of modeSelector.querySelectorAll("[data-mode]")) {
+    const isActive = button.dataset.mode === selectedMode;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+  }
+
+  for (const field of document.querySelectorAll("[data-mode-field]")) {
+    field.hidden = field.dataset.modeField !== selectedMode;
+  }
+
+  for (const button of document.querySelectorAll(".segment-button")) {
+    const isVisible = CHART_OPTIONS[button.dataset.chart].mode === selectedMode;
+    button.hidden = !isVisible;
+    button.classList.toggle("is-active", isVisible && button.dataset.chart === selectedChart);
+    button.setAttribute("aria-pressed", String(isVisible && button.dataset.chart === selectedChart));
+  }
+
+  document.querySelector("#chart-title").textContent = CHART_OPTIONS[selectedChart].title;
+  document.querySelector("#chart-unit").textContent = CHART_OPTIONS[selectedChart].unit;
+  document.querySelector("#stage-caption").textContent =
+    selectedMode === "horizontal" ? "MOVIMIENTO HORIZONTAL" : "CAÍDA LIBRE VERTICAL";
+}
+
+modeSelector.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-mode]");
+  if (!button || button.dataset.mode === selectedMode) {
+    return;
+  }
+
+  selectedMode = button.dataset.mode;
+  selectedChart = selectedMode === "horizontal" ? "horizontalPosition" : "height";
+  currentParameters = { ...currentParameters, mode: selectedMode };
+  updateModeControls();
+
+  const parameters = readParameters();
+  if (parameters === null) {
+    formMessage.textContent =
+      "Revisa los valores del movimiento seleccionado y asegúrate de que sean finitos.";
+    isFormValid = false;
+    playButton.disabled = true;
+  } else {
+    formMessage.textContent = "";
+    isFormValid = true;
+    playButton.disabled = false;
+    currentParameters = parameters;
+  }
+
+  stopAnimation();
+  animationProgress = 0;
+  setPlaybackButton(false);
+  render();
+});
 
 form.addEventListener("input", () => {
   const parameters = readParameters();
@@ -748,4 +853,5 @@ window.addEventListener("resize", () => {
   render();
 });
 
+updateModeControls();
 render();

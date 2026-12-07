@@ -56,42 +56,42 @@
                   <span class="unit">kg</span>
                 </span>
               </label>
-              <label class="field">
+              <label class="field" data-mode-field="freeFall">
                 <span class="field-label">Velocidad vertical inicial <span class="field-symbol">vᵧ₀</span></span>
                 <span class="input-wrap">
-                  <input id="initial-velocity" name="initialVelocity" type="number" step="any" value="12" required />
+                  <input id="initial-velocity" name="initialVelocity" type="number" step="any" value="0" required />
                   <span class="unit">m/s</span>
                 </span>
               </label>
-              <label class="field">
+              <label class="field" data-mode-field="horizontal" hidden>
                 <span class="field-label">Velocidad horizontal inicial <span class="field-symbol">vₓ₀</span></span>
                 <span class="input-wrap">
                   <input id="horizontal-velocity" name="horizontalVelocity" type="number" step="any" value="8" required />
                   <span class="unit">m/s</span>
                 </span>
               </label>
-              <label class="field">
+              <label class="field" data-mode-field="freeFall">
                 <span class="field-label">Aceleración vertical <span class="field-symbol">aᵧ</span></span>
                 <span class="input-wrap">
                   <input id="acceleration" name="acceleration" type="number" step="any" value="0" required />
                   <span class="unit">m/s²</span>
                 </span>
               </label>
-              <label class="field">
+              <label class="field" data-mode-field="horizontal" hidden>
                 <span class="field-label">Aceleración horizontal <span class="field-symbol">aₓ</span></span>
                 <span class="input-wrap">
                   <input id="horizontal-acceleration" name="horizontalAcceleration" type="number" step="any" value="0" required />
                   <span class="unit">m/s²</span>
                 </span>
               </label>
-              <label class="field">
+              <label class="field" data-mode-field="freeFall">
                 <span class="field-label">Fuerza vertical <span class="field-symbol">Fᵧ</span></span>
                 <span class="input-wrap">
                   <input id="force" name="force" type="number" step="any" value="0" required />
                   <span class="unit">N</span>
                 </span>
               </label>
-              <label class="field">
+              <label class="field" data-mode-field="freeFall">
                 <span class="field-label">Gravedad <span class="field-symbol">g</span></span>
                 <span class="input-wrap">
                   <input id="gravity" name="gravity" type="number" min="0" step="any" value="9.81" required />
@@ -105,10 +105,10 @@
                   <span class="unit">m²</span>
                 </span>
               </label>
-              <label class="field field-wide">
+              <label class="field field-wide" data-mode-field="freeFall">
                 <span class="field-label">Altura inicial <span class="field-symbol">h₀</span></span>
                 <span class="input-wrap">
-                  <input id="initial-height" name="initialHeight" type="number" min="0" step="any" value="0" required />
+                  <input id="initial-height" name="initialHeight" type="number" min="0" step="any" value="10" required />
                   <span class="unit">m</span>
                 </span>
               </label>
@@ -119,9 +119,9 @@
           <div class="model-note">
             <span class="note-icon" aria-hidden="true">i</span>
             <p>
-              <strong>Modelo 2D</strong>
-              Se combinan los movimientos horizontal y vertical. La gravedad actúa hacia abajo y el
-              aire frena en sentido opuesto a la velocidad en ambos ejes.
+              <strong>Movimientos separados</strong>
+              Elige entre movimiento horizontal o caída libre vertical: se simulan por separado, sin
+              combinar sus trayectorias.
             </p>
           </div>
         </aside>
@@ -135,11 +135,20 @@
             <span class="live-badge"><span class="status-dot"></span> EN VIVO</span>
           </div>
 
+          <div class="motion-mode-selector" role="group" aria-label="Tipo de movimiento">
+            <button class="mode-button is-active" data-mode="freeFall" type="button" aria-pressed="true">
+              Caída libre
+            </button>
+            <button class="mode-button" data-mode="horizontal" type="button" aria-pressed="false">
+              Movimiento horizontal
+            </button>
+          </div>
+
           <div class="animation-stage">
             <canvas id="animation-canvas" aria-label="Trayectoria horizontal y vertical del cuerpo"></canvas>
             <div class="stage-caption">
               <span class="caption-dot"></span>
-              <span>TRAYECTORIA 2D</span>
+              <span id="stage-caption">CAÍDA LIBRE VERTICAL</span>
             </div>
             <div class="stage-time" id="stage-time">t = 0.00 s</div>
           </div>
@@ -173,27 +182,27 @@
 
         <div class="metric-grid" aria-live="polite">
           <article class="metric-card metric-primary">
-            <span class="metric-label">ALCANCE HORIZONTAL</span>
-            <strong class="metric-value" id="range-result">—</strong>
-            <span class="metric-unit">metros</span>
+            <span class="metric-label" id="result-one-label">ALTURA INICIAL</span>
+            <strong class="metric-value" id="result-one">—</strong>
+            <span class="metric-unit" id="result-one-unit">metros</span>
             <span class="metric-mark" aria-hidden="true">↗</span>
           </article>
           <article class="metric-card">
-            <span class="metric-label">ALTURA MÁXIMA</span>
-            <strong class="metric-value" id="maximum-height-result">—</strong>
-            <span class="metric-unit">metros</span>
+            <span class="metric-label" id="result-two-label">VELOCIDAD DE IMPACTO</span>
+            <strong class="metric-value" id="result-two">—</strong>
+            <span class="metric-unit" id="result-two-unit">metros por segundo</span>
             <span class="metric-mark" aria-hidden="true">→</span>
           </article>
           <article class="metric-card">
-            <span class="metric-label">TIEMPO DE VUELO</span>
-            <strong class="metric-value" id="flight-time-result">—</strong>
-            <span class="metric-unit">segundos</span>
+            <span class="metric-label" id="result-three-label">TIEMPO DE CAÍDA</span>
+            <strong class="metric-value" id="result-three">—</strong>
+            <span class="metric-unit" id="result-three-unit">segundos</span>
             <span class="metric-mark" aria-hidden="true">◷</span>
           </article>
           <article class="metric-card">
-            <span class="metric-label">VELOCIDAD DE IMPACTO</span>
-            <strong class="metric-value" id="impact-speed-result">—</strong>
-            <span class="metric-unit">metros por segundo</span>
+            <span class="metric-label" id="result-four-label">ACELERACIÓN FINAL</span>
+            <strong class="metric-value" id="result-four">—</strong>
+            <span class="metric-unit" id="result-four-unit">metros por segundo²</span>
             <span class="metric-mark" aria-hidden="true">⌁</span>
           </article>
         </div>
@@ -207,16 +216,16 @@
           </div>
           <div class="chart-actions">
             <div class="segmented-control" role="group" aria-label="Variable de la gráfica">
-              <button class="segment-button is-active" data-chart="height" type="button" aria-pressed="true">
+              <button class="segment-button is-active" data-chart="height" data-chart-mode="freeFall" type="button" aria-pressed="true">
                 Altura
               </button>
-              <button class="segment-button" data-chart="horizontalPosition" type="button" aria-pressed="false">
+              <button class="segment-button" data-chart="horizontalPosition" data-chart-mode="horizontal" type="button" aria-pressed="false" hidden>
                 Posición x
               </button>
-              <button class="segment-button" data-chart="velocity" type="button" aria-pressed="false">
+              <button class="segment-button" data-chart="velocity" data-chart-mode="freeFall" type="button" aria-pressed="false">
                 Velocidad y
               </button>
-              <button class="segment-button" data-chart="horizontalVelocity" type="button" aria-pressed="false">
+              <button class="segment-button" data-chart="horizontalVelocity" data-chart-mode="horizontal" type="button" aria-pressed="false" hidden>
                 Velocidad x
               </button>
             </div>
@@ -246,10 +255,11 @@
             <thead>
               <tr>
                 <th scope="col">ESCENARIO</th>
+                <th scope="col">MOVIMIENTO</th>
                 <th scope="col">MASA</th>
                 <th scope="col">TIEMPO</th>
-                <th scope="col">ALCANCE</th>
-                <th scope="col">VELOCIDAD DE IMPACTO</th>
+                <th scope="col">DESPLAZAMIENTO</th>
+                <th scope="col">VELOCIDAD FINAL</th>
                 <th scope="col"><span class="visually-hidden">Acciones</span></th>
               </tr>
             </thead>
