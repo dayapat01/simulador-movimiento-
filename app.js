@@ -1,11 +1,16 @@
 const COLORS = ["#789a43", "#d27b50", "#5687a3", "#9a72ac", "#c49944", "#567e73"];
 const MAX_SCENARIOS = COLORS.length - 1;
+const AIR_DENSITY = 1.225;
+const DRAG_COEFFICIENT = 0.47;
+const INTEGRATION_STEP = 0.01;
+const MAX_SIMULATION_TIME = 60;
 const INITIAL_VALUES = {
   mass: 2,
   initialVelocity: 12,
   acceleration: 0,
   force: 0,
   gravity: 9.81,
+  area: 0.05,
   initialHeight: 0,
 };
 
@@ -38,6 +43,7 @@ let animationProgress = 0;
 let animationFrame = null;
 let previousFrameTime = null;
 let isFormValid = true;
+const trajectoryCache = new WeakMap();
 
 function readParameters() {
   const parameters = {};
@@ -56,72 +62,128 @@ function readParameters() {
     parameters[key] = value;
   }
 
-  const duration = getSimulationDuration(parameters);
-  const finalResult = calculateMotion(parameters, duration);
-  const vertexTime =
-    finalResult.acceleration === 0
-      ? null
-      : -parameters.initialVelocity / finalResult.acceleration;
-  const vertexResult =
-    vertexTime !== null && vertexTime > 0 && vertexTime < duration
-      ? calculateMotion(parameters, vertexTime)
-      : null;
-  if (
-    !Number.isFinite(finalResult.acceleration) ||
-    !Number.isFinite(finalResult.height) ||
-    !Number.isFinite(finalResult.velocity) ||
-    (vertexResult !== null && !Number.isFinite(vertexResult.height))
-  ) {
+  const trajectory = getTrajectory(parameters);
+  if (!trajectory.points.every(({ height, velocity, acceleration }) =>
+    Number.isFinite(height) && Number.isFinite(velocity) && Number.isFinite(acceleration)
+  )) {
     return null;
   }
 
   return parameters;
 }
 
-function calculateMotion(parameters, time) {
-  const netAcceleration =
-    parameters.acceleration + parameters.force / parameters.mass - parameters.gravity;
+function getTrajectory(parameters) {
+  const cachedTrajectory = trajectoryCache.get(parameters);
+  if (cachedTrajectory) {
+    return cachedTrajectory;
+  }
 
+  const dragScale =
+    (0.5 * AIR_DENSITY * DRAG_COEFFICIENT * parameters.area) / parameters.mass;
+  const baseAcceleration =
+    parameters.acceleration + parameters.force / parameters.mass - parameters.gravity;
+  const accelerationAt = (velocity) =>
+    baseAcceleration - dragScale * velocity * Math.abs(velocity);
+  const points = [
+    {
+      time: 0,
+      height: parameters.initialHeight,
+      velocity: parameters.initialVelocity,
+      acceleration: accelerationAt(parameters.initialVelocity),
+    },
+  ];
+  let position = points[0];
+  const steps = Math.ceil(MAX_SIMULATION_TIME / INTEGRATION_STEP);
+
+  if (position.height === 0 && position.velocity <= 0 && position.acceleration < 0) {
+    points.push({ ...position, time: INTEGRATION_STEP, height: 0 });
+    const trajectory = { points, duration: INTEGRATION_STEP };
+    trajectoryCache.set(parameters, trajectory);
+    return trajectory;
+  }
+
+  for (let index = 0; index < steps; index += 1) {
+    const dt = INTEGRATION_STEP;
+    const k1Height = position.velocity;
+    const k1Velocity = accelerationAt(position.velocity);
+    const k2Height = position.velocity + (k1Velocity * dt) / 2;
+    const k2Velocity = accelerationAt(position.velocity + (k1Velocity * dt) / 2);
+    const k3Height = position.velocity + (k2Velocity * dt) / 2;
+    const k3Velocity = accelerationAt(position.velocity + (k2Velocity * dt) / 2);
+    const k4Height = position.velocity + k3Velocity * dt;
+    const k4Velocity = accelerationAt(position.velocity + k3Velocity * dt);
+    const nextPosition = {
+      time: position.time + dt,
+      height:
+        position.height +
+        (dt / 6) * (k1Height + 2 * k2Height + 2 * k3Height + k4Height),
+      velocity:
+        position.velocity +
+        (dt / 6) * (k1Velocity + 2 * k2Velocity + 2 * k3Velocity + k4Velocity),
+    };
+    nextPosition.acceleration = accelerationAt(nextPosition.velocity);
+
+    if (
+      nextPosition.time > 0 &&
+      position.height >= 0 &&
+      nextPosition.height <= 0 &&
+      nextPosition.velocity < 0
+    ) {
+      const impactFraction =
+        position.height / (position.height - nextPosition.height);
+      nextPosition.time =
+        position.time + (nextPosition.time - position.time) * impactFraction;
+      nextPosition.height = 0;
+      nextPosition.velocity =
+        position.velocity +
+        (nextPosition.velocity - position.velocity) * impactFraction;
+      nextPosition.acceleration = accelerationAt(nextPosition.velocity);
+      points.push(nextPosition);
+      break;
+    }
+
+    points.push(nextPosition);
+    position = nextPosition;
+  }
+
+  const trajectory = { points, duration: points[points.length - 1].time };
+  trajectoryCache.set(parameters, trajectory);
+  return trajectory;
+}
+
+function calculateMotion(parameters, time) {
+  const { points } = getTrajectory(parameters);
+  const boundedTime = Math.min(Math.max(time, 0), points[points.length - 1].time);
+  let low = 0;
+  let high = points.length - 1;
+
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (points[middle].time < boundedTime) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  const next = points[low];
+  if (low === 0 || next.time === boundedTime) {
+    return next;
+  }
+
+  const previous = points[low - 1];
+  const fraction = (boundedTime - previous.time) / (next.time - previous.time);
   return {
-    acceleration: netAcceleration,
-    height:
-      parameters.initialHeight +
-      parameters.initialVelocity * time +
-      0.5 * netAcceleration * time * time,
-    velocity: parameters.initialVelocity + netAcceleration * time,
+    time: boundedTime,
+    height: previous.height + (next.height - previous.height) * fraction,
+    velocity: previous.velocity + (next.velocity - previous.velocity) * fraction,
+    acceleration:
+      previous.acceleration + (next.acceleration - previous.acceleration) * fraction,
   };
 }
 
 function getSimulationDuration(parameters) {
-  const acceleration =
-    parameters.acceleration +
-    parameters.force / parameters.mass -
-    parameters.gravity;
-  const height = parameters.initialHeight;
-  const velocity = parameters.initialVelocity;
-
-  if (Math.abs(acceleration) < 1e-9) {
-    if (Math.abs(velocity) < 1e-9) {
-      return height === 0 ? 1 : 10;
-    }
-    const root = -height / velocity;
-    return root > 1e-6 ? root : 10;
-  }
-
-  const discriminant = velocity * velocity - 2 * acceleration * height;
-  if (discriminant >= 0) {
-    const squareRoot = Math.sqrt(discriminant);
-    const roots = [
-      (-velocity - squareRoot) / acceleration,
-      (-velocity + squareRoot) / acceleration,
-    ].filter((root) => root > 1e-6);
-
-    if (roots.length > 0) {
-      return Math.min(...roots);
-    }
-  }
-
-  return 10;
+  return getTrajectory(parameters).duration;
 }
 
 function formatNumber(value) {
@@ -170,19 +232,7 @@ function getHeightBounds(scenarios) {
   let maximum = 0;
 
   for (const { parameters } of scenarios) {
-    const duration = getSimulationDuration(parameters);
-    const points = [0, duration];
-    const acceleration = calculateMotion(parameters, 0).acceleration;
-
-    if (acceleration !== 0) {
-      const vertexTime = -parameters.initialVelocity / acceleration;
-      if (vertexTime > 0 && vertexTime < duration) {
-        points.push(vertexTime);
-      }
-    }
-
-    for (const time of points) {
-      const { height } = calculateMotion(parameters, time);
+    for (const { height } of getTrajectory(parameters).points) {
       minimum = Math.min(minimum, height);
       maximum = Math.max(maximum, height);
     }

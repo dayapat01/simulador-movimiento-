@@ -84,10 +84,17 @@
                   <span class="unit">m/s²</span>
                 </span>
               </label>
+              <label class="field">
+                <span class="field-label">Área frontal <span class="field-symbol">A</span></span>
+                <span class="input-wrap">
+                  <input id="area" name="area" type="number" min="0" step="any" value="0.05" required />
+                  <span class="unit">m²</span>
+                </span>
+              </label>
               <label class="field field-wide">
                 <span class="field-label">Altura inicial <span class="field-symbol">h₀</span></span>
                 <span class="input-wrap">
-                  <input id="initial-height" name="initialHeight" type="number" step="any" value="0" required />
+                  <input id="initial-height" name="initialHeight" type="number" min="0" step="any" value="0" required />
                   <span class="unit">m</span>
                 </span>
               </label>
@@ -100,7 +107,8 @@
             <p>
               <strong>Modelo vertical</strong>
               Arriba es positivo. La gravedad actúa hacia abajo; la fuerza aplicada y la aceleración
-              suman en el sentido positivo.
+              suman en el sentido positivo. El aire frena el movimiento según la masa y el área
+              frontal (aproximación de una esfera).
             </p>
           </div>
         </aside>
