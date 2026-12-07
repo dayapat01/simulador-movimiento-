@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Explora y compara el movimiento vertical de un cuerpo con una simulación interactiva."
+    />
+    <meta name="theme-color" content="#f5f6f2" />
+    <title>Simulador de movimiento</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Simulador de movimiento, inicio">
+          <span class="brand-mark" aria-hidden="true">↑</span>
+          <span>movimiento<span class="brand-period">.</span></span>
+        </a>
+        <span class="topbar-note"><span class="status-dot"></span> Laboratorio de física</span>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-line"></span> MECÁNICA · 01</p>
+          <h1 id="page-title">Todo movimiento<br />empieza con <span>un cambio.</span></h1>
+          <p class="intro-copy">
+            Ajusta las condiciones, observa la trayectoria y descubre cómo cambia cada resultado.
+          </p>
+        </div>
+        <div class="intro-index" aria-hidden="true">
+          <span class="index-number">01</span>
+          <span class="index-rule"></span>
+          <span class="index-label">SIMULACIÓN<br />INTERACTIVA</span>
+        </div>
+      </section>
+
+      <section class="workspace" aria-label="Controles y simulación">
+        <aside class="card controls-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">CONFIGURACIÓN</p>
+              <h2>Parámetros</h2>
+            </div>
+            <span class="step-badge">01</span>
+          </div>
+
+          <form id="parameters-form" novalidate>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">Masa <span class="field-symbol">m</span></span>
+                <span class="input-wrap">
+                  <input id="mass" name="mass" type="number" min="0.000001" step="any" value="2" required />
+                  <span class="unit">kg</span>
+                </span>
+              </label>
+              <label class="field">
+                <span class="field-label">Velocidad inicial <span class="field-symbol">v₀</span></span>
+                <span class="input-wrap">
+                  <input id="initial-velocity" name="initialVelocity" type="number" step="any" value="12" required />
+                  <span class="unit">m/s</span>
+                </span>
+              </label>
+              <label class="field">
+                <span class="field-label">Aceleración adicional <span class="field-symbol">a</span></span>
+                <span class="input-wrap">
+                  <input id="acceleration" name="acceleration" type="number" step="any" value="0" required />
+                  <span class="unit">m/s²</span>
+                </span>
+              </label>
+              <label class="field">
+                <span class="field-label">Fuerza aplicada <span class="field-symbol">F</span></span>
+                <span class="input-wrap">
+                  <input id="force" name="force" type="number" step="any" value="0" required />
+                  <span class="unit">N</span>
+                </span>
+              </label>
+              <label class="field">
+                <span class="field-label">Gravedad <span class="field-symbol">g</span></span>
+                <span class="input-wrap">
+                  <input id="gravity" name="gravity" type="number" min="0" step="any" value="9.81" required />
+                  <span class="unit">m/s²</span>
+                </span>
+              </label>
+              <label class="field">
+                <span class="field-label">Tiempo total <span class="field-symbol">t</span></span>
+                <span class="input-wrap">
+                  <input id="duration" name="duration" type="number" min="0.000001" step="any" value="3" required />
+                  <span class="unit">s</span>
+                </span>
+              </label>
+              <label class="field field-wide">
+                <span class="field-label">Altura inicial <span class="field-symbol">h₀</span></span>
+                <span class="input-wrap">
+                  <input id="initial-height" name="initialHeight" type="number" step="any" value="0" required />
+                  <span class="unit">m</span>
+                </span>
+              </label>
+            </div>
+            <p class="form-message" id="form-message" aria-live="polite"></p>
+          </form>
+
+          <div class="model-note">
+            <span class="note-icon" aria-hidden="true">i</span>
+            <p>
+              <strong>Modelo vertical</strong>
+              Arriba es positivo. La gravedad actúa hacia abajo; la fuerza aplicada y la aceleración
+              suman en el sentido positivo.
+            </p>
+          </div>
+        </aside>
+
+        <section class="card simulation-card" aria-labelledby="simulation-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">EN TIEMPO REAL</p>
+              <h2 id="simulation-title">Vista de movimiento</h2>
+            </div>
+            <span class="live-badge"><span class="status-dot"></span> EN VIVO</span>
+          </div>
+
+          <div class="animation-stage">
+            <canvas id="animation-canvas" aria-label="Animación vertical del cuerpo"></canvas>
+            <div class="stage-caption">
+              <span class="caption-dot"></span>
+              <span>TRAYECTORIA VERTICAL</span>
+            </div>
+            <div class="stage-time" id="stage-time">t = 0.00 s</div>
+          </div>
+
+          <div class="animation-controls">
+            <button class="button button-dark" id="play-button" type="button">
+              <span class="button-icon" aria-hidden="true">▶</span>
+              <span>Iniciar</span>
+            </button>
+            <button class="button button-light" id="reset-button" type="button">
+              <span class="button-icon reset-icon" aria-hidden="true">↺</span>
+              Reiniciar
+            </button>
+            <div class="progress-track" aria-hidden="true"><span id="progress-bar"></span></div>
+            <span class="playback-time" id="playback-time">0.00 <span>/ 3.00 s</span></span>
+          </div>
+        </section>
+      </section>
+
+      <section class="results-section" aria-labelledby="results-title">
+        <div class="section-heading results-heading">
+          <div>
+            <p class="eyebrow">RESUMEN DEL ESCENARIO ACTUAL</p>
+            <h2 id="results-title">Resultados finales</h2>
+          </div>
+          <button class="button button-outline" id="save-scenario-button" type="button">
+            <span class="button-icon" aria-hidden="true">＋</span>
+            Guardar escenario
+          </button>
+        </div>
+
+        <div class="metric-grid" aria-live="polite">
+          <article class="metric-card metric-primary">
+            <span class="metric-label">POSICIÓN FINAL</span>
+            <strong class="metric-value" id="position-result">—</strong>
+            <span class="metric-unit">metros</span>
+            <span class="metric-mark" aria-hidden="true">↗</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">VELOCIDAD FINAL</span>
+            <strong class="metric-value" id="velocity-result">—</strong>
+            <span class="metric-unit">metros por segundo</span>
+            <span class="metric-mark" aria-hidden="true">→</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">ACELERACIÓN NETA</span>
+            <strong class="metric-value" id="net-acceleration-result">—</strong>
+            <span class="metric-unit">metros por segundo²</span>
+            <span class="metric-mark" aria-hidden="true">⌁</span>
+          </article>
+        </div>
+      </section>
+
+      <section class="card chart-card" aria-labelledby="chart-title">
+        <div class="section-heading chart-heading">
+          <div>
+            <p class="eyebrow">LECTURA DEL MOVIMIENTO</p>
+            <h2 id="chart-title">Gráfica de posición</h2>
+          </div>
+          <div class="chart-actions">
+            <div class="segmented-control" role="group" aria-label="Variable de la gráfica">
+              <button class="segment-button is-active" data-chart="position" type="button" aria-pressed="true">
+                Posición
+              </button>
+              <button class="segment-button" data-chart="velocity" type="button" aria-pressed="false">
+                Velocidad
+              </button>
+            </div>
+            <span class="chart-unit" id="chart-unit">m</span>
+          </div>
+        </div>
+        <div class="chart-container">
+          <canvas id="chart-canvas" aria-label="Gráfica del movimiento"></canvas>
+        </div>
+        <div class="chart-legend" id="chart-legend" aria-label="Leyenda de escenarios"></div>
+      </section>
+
+      <section class="card comparison-card" aria-labelledby="comparison-title">
+        <div class="section-heading comparison-heading">
+          <div>
+            <p class="eyebrow">PRUEBA OTRA POSIBILIDAD</p>
+            <h2 id="comparison-title">Comparar escenarios</h2>
+          </div>
+          <span class="scenario-count" id="scenario-count">0 guardados</span>
+        </div>
+        <div class="empty-state" id="empty-state">
+          <span class="empty-icon" aria-hidden="true">＋</span>
+          <p>Guarda el escenario actual para compararlo con otros.</p>
+        </div>
+        <div class="comparison-table-wrap" id="comparison-table-wrap" hidden>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">ESCENARIO</th>
+                <th scope="col">MASA</th>
+                <th scope="col">ACELERACIÓN NETA</th>
+                <th scope="col">POSICIÓN FINAL</th>
+                <th scope="col">VELOCIDAD FINAL</th>
+                <th scope="col"><span class="visually-hidden">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody id="comparison-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>SIMULADOR DE MOVIMIENTO</span>
+        <span>MRUA · <span class="footer-formula">h(t) = h₀ + v₀t + ½at²</span></span>
+      </footer>
+    </main>
+  </body>
+</html>
