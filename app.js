@@ -4,10 +4,18 @@ const AIR_DENSITY = 1.225;
 const DRAG_COEFFICIENT = 0.47;
 const INTEGRATION_STEP = 0.01;
 const MAX_SIMULATION_TIME = 60;
+const CHART_OPTIONS = {
+  height: { title: "Altura", unit: "m" },
+  horizontalPosition: { title: "Posición horizontal", unit: "m" },
+  velocity: { title: "Velocidad vertical", unit: "m/s" },
+  horizontalVelocity: { title: "Velocidad horizontal", unit: "m/s" },
+};
 const INITIAL_VALUES = {
   mass: 2,
   initialVelocity: 12,
+  horizontalVelocity: 8,
   acceleration: 0,
+  horizontalAcceleration: 0,
   force: 0,
   gravity: 9.81,
   area: 0.05,
@@ -38,7 +46,7 @@ const inputFields = Object.fromEntries(
 
 let currentParameters = { ...INITIAL_VALUES };
 let savedScenarios = [];
-let selectedChart = "position";
+let selectedChart = "height";
 let animationProgress = 0;
 let animationFrame = null;
 let previousFrameTime = null;
@@ -63,9 +71,18 @@ function readParameters() {
   }
 
   const trajectory = getTrajectory(parameters);
-  if (!trajectory.points.every(({ height, velocity, acceleration }) =>
-    Number.isFinite(height) && Number.isFinite(velocity) && Number.isFinite(acceleration)
-  )) {
+  if (
+    !trajectory.points.every((point) =>
+      [
+        point.height,
+        point.velocity,
+        point.acceleration,
+        point.horizontalPosition,
+        point.horizontalVelocity,
+        point.horizontalAcceleration,
+      ].every(Number.isFinite),
+    )
+  ) {
     return null;
   }
 
@@ -80,17 +97,56 @@ function getTrajectory(parameters) {
 
   const dragScale =
     (0.5 * AIR_DENSITY * DRAG_COEFFICIENT * parameters.area) / parameters.mass;
-  const baseAcceleration =
+  const baseVerticalAcceleration =
     parameters.acceleration + parameters.force / parameters.mass - parameters.gravity;
-  const accelerationAt = (velocity) =>
-    baseAcceleration - dragScale * velocity * Math.abs(velocity);
+  const baseHorizontalAcceleration = parameters.horizontalAcceleration;
+  const accelerationAt = (horizontalVelocity, velocity) => {
+    const speed = Math.hypot(horizontalVelocity, velocity);
+    return {
+      horizontal:
+        baseHorizontalAcceleration - dragScale * speed * horizontalVelocity,
+      vertical: baseVerticalAcceleration - dragScale * speed * velocity,
+    };
+  };
+  const getRates = (state) => {
+    const acceleration = accelerationAt(
+      state.horizontalVelocity,
+      state.velocity,
+    );
+    return {
+      horizontalPosition: state.horizontalVelocity,
+      height: state.velocity,
+      horizontalVelocity: acceleration.horizontal,
+      velocity: acceleration.vertical,
+    };
+  };
+  const addRates = (state, rates, scale) => ({
+    horizontalPosition:
+      state.horizontalPosition + rates.horizontalPosition * scale,
+    height: state.height + rates.height * scale,
+    horizontalVelocity:
+      state.horizontalVelocity + rates.horizontalVelocity * scale,
+    velocity: state.velocity + rates.velocity * scale,
+  });
+  const makePoint = (time, state) => {
+    const acceleration = accelerationAt(
+      state.horizontalVelocity,
+      state.velocity,
+    );
+    return {
+      time,
+      ...state,
+      acceleration: acceleration.vertical,
+      horizontalAcceleration: acceleration.horizontal,
+    };
+  };
   const points = [
-    {
-      time: 0,
+    makePoint(0, {
+      horizontalPosition: 0,
       height: parameters.initialHeight,
+      horizontalVelocity: parameters.horizontalVelocity,
       velocity: parameters.initialVelocity,
-      acceleration: accelerationAt(parameters.initialVelocity),
-    },
+    }),
   ];
   let position = points[0];
   const steps = Math.ceil(MAX_SIMULATION_TIME / INTEGRATION_STEP);
@@ -104,24 +160,20 @@ function getTrajectory(parameters) {
 
   for (let index = 0; index < steps; index += 1) {
     const dt = INTEGRATION_STEP;
-    const k1Height = position.velocity;
-    const k1Velocity = accelerationAt(position.velocity);
-    const k2Height = position.velocity + (k1Velocity * dt) / 2;
-    const k2Velocity = accelerationAt(position.velocity + (k1Velocity * dt) / 2);
-    const k3Height = position.velocity + (k2Velocity * dt) / 2;
-    const k3Velocity = accelerationAt(position.velocity + (k2Velocity * dt) / 2);
-    const k4Height = position.velocity + k3Velocity * dt;
-    const k4Velocity = accelerationAt(position.velocity + k3Velocity * dt);
-    const nextPosition = {
-      time: position.time + dt,
-      height:
-        position.height +
-        (dt / 6) * (k1Height + 2 * k2Height + 2 * k3Height + k4Height),
-      velocity:
-        position.velocity +
-        (dt / 6) * (k1Velocity + 2 * k2Velocity + 2 * k3Velocity + k4Velocity),
-    };
-    nextPosition.acceleration = accelerationAt(nextPosition.velocity);
+    const k1 = getRates(position);
+    const k2 = getRates(addRates(position, k1, dt / 2));
+    const k3 = getRates(addRates(position, k2, dt / 2));
+    const k4 = getRates(addRates(position, k3, dt));
+    const weightedRates = Object.fromEntries(
+      Object.keys(k1).map((key) => [
+        key,
+        (k1[key] + 2 * k2[key] + 2 * k3[key] + k4[key]) / 6,
+      ]),
+    );
+    const nextPosition = makePoint(
+      position.time + dt,
+      addRates(position, weightedRates, dt),
+    );
 
     if (
       nextPosition.time > 0 &&
@@ -131,14 +183,26 @@ function getTrajectory(parameters) {
     ) {
       const impactFraction =
         position.height / (position.height - nextPosition.height);
-      nextPosition.time =
-        position.time + (nextPosition.time - position.time) * impactFraction;
-      nextPosition.height = 0;
-      nextPosition.velocity =
-        position.velocity +
-        (nextPosition.velocity - position.velocity) * impactFraction;
-      nextPosition.acceleration = accelerationAt(nextPosition.velocity);
-      points.push(nextPosition);
+      const impactState = {
+        horizontalPosition:
+          position.horizontalPosition +
+          (nextPosition.horizontalPosition - position.horizontalPosition) *
+            impactFraction,
+        height: 0,
+        horizontalVelocity:
+          position.horizontalVelocity +
+          (nextPosition.horizontalVelocity - position.horizontalVelocity) *
+            impactFraction,
+        velocity:
+          position.velocity +
+          (nextPosition.velocity - position.velocity) * impactFraction,
+      };
+      points.push(
+        makePoint(
+          position.time + dt * impactFraction,
+          impactState,
+        ),
+      );
       break;
     }
 
@@ -175,8 +239,17 @@ function calculateMotion(parameters, time) {
   const fraction = (boundedTime - previous.time) / (next.time - previous.time);
   return {
     time: boundedTime,
+    horizontalPosition:
+      previous.horizontalPosition +
+      (next.horizontalPosition - previous.horizontalPosition) * fraction,
     height: previous.height + (next.height - previous.height) * fraction,
+    horizontalVelocity:
+      previous.horizontalVelocity +
+      (next.horizontalVelocity - previous.horizontalVelocity) * fraction,
     velocity: previous.velocity + (next.velocity - previous.velocity) * fraction,
+    horizontalAcceleration:
+      previous.horizontalAcceleration +
+      (next.horizontalAcceleration - previous.horizontalAcceleration) * fraction,
     acceleration:
       previous.acceleration + (next.acceleration - previous.acceleration) * fraction,
   };
@@ -201,9 +274,16 @@ function formatNumber(value) {
 function updateResults(parameters) {
   const duration = getSimulationDuration(parameters);
   const result = calculateMotion(parameters, duration);
-  document.querySelector("#position-result").textContent = formatNumber(result.height);
-  document.querySelector("#velocity-result").textContent = formatNumber(result.velocity);
-  document.querySelector("#net-acceleration-result").textContent = formatNumber(result.acceleration);
+  const maximumHeight = getTrajectory(parameters).points.reduce(
+    (maximum, point) => Math.max(maximum, point.height),
+    0,
+  );
+  document.querySelector("#range-result").textContent = formatNumber(result.horizontalPosition);
+  document.querySelector("#maximum-height-result").textContent = formatNumber(maximumHeight);
+  document.querySelector("#flight-time-result").textContent = formatNumber(duration);
+  document.querySelector("#impact-speed-result").textContent = formatNumber(
+    Math.hypot(result.horizontalVelocity, result.velocity),
+  );
   playbackTime.innerHTML = `${formatNumber(animationProgress * duration)} <span>/ ${formatNumber(duration)} s</span>`;
   stageTime.textContent = `t = ${formatNumber(animationProgress * duration)} s`;
   progressBar.style.width = `${animationProgress * 100}%`;
@@ -227,89 +307,106 @@ function getVisibleScenarios() {
   return [...savedScenarios, { name: "Escenario actual", parameters: currentParameters, color: COLORS[0] }];
 }
 
-function getHeightBounds(scenarios) {
-  let minimum = 0;
-  let maximum = 0;
+function getMotionBounds(scenarios) {
+  let minimumHeight = 0;
+  let maximumHeight = 0;
+  let minimumX = 0;
+  let maximumX = 0;
 
   for (const { parameters } of scenarios) {
-    for (const { height } of getTrajectory(parameters).points) {
-      minimum = Math.min(minimum, height);
-      maximum = Math.max(maximum, height);
+    for (const point of getTrajectory(parameters).points) {
+      minimumHeight = Math.min(minimumHeight, point.height);
+      maximumHeight = Math.max(maximumHeight, point.height);
+      minimumX = Math.min(minimumX, point.horizontalPosition);
+      maximumX = Math.max(maximumX, point.horizontalPosition);
     }
   }
 
-  const range = Math.max(maximum - minimum, 1);
+  const heightRange = Math.max(maximumHeight - minimumHeight, 1);
+  const horizontalRange = Math.max(maximumX - minimumX, 1);
   return {
-    minimum: minimum - range * 0.1,
-    maximum: maximum + range * 0.1,
+    minimumHeight: minimumHeight - heightRange * 0.1,
+    maximumHeight: maximumHeight + heightRange * 0.1,
+    minimumX: minimumX - horizontalRange * 0.1,
+    maximumX: maximumX + horizontalRange * 0.1,
   };
 }
 
 function drawAnimation() {
   const { context, width, height } = getCanvasContext(animationCanvas);
-  const padding = { top: 26, bottom: 34 };
+  const padding = { top: 26, right: 24, bottom: 34, left: 24 };
   const scenarios = getVisibleScenarios();
-  const bounds = getHeightBounds(scenarios);
-  const range = bounds.maximum - bounds.minimum;
+  const bounds = getMotionBounds(scenarios);
+  const heightRange = bounds.maximumHeight - bounds.minimumHeight;
+  const horizontalRange = bounds.maximumX - bounds.minimumX;
   const drawingHeight = height - padding.top - padding.bottom;
-  const centerX = width * 0.53;
-  const yForHeight = (value) => padding.top + ((bounds.maximum - value) / range) * drawingHeight;
+  const drawingWidth = width - padding.left - padding.right;
+  const xForPosition = (value) =>
+    padding.left + ((value - bounds.minimumX) / horizontalRange) * drawingWidth;
+  const yForHeight = (value) =>
+    padding.top + ((bounds.maximumHeight - value) / heightRange) * drawingHeight;
   const groundY = yForHeight(0);
 
   context.clearRect(0, 0, width, height);
   context.strokeStyle = "#dce3d8";
   context.lineWidth = 1;
   context.beginPath();
-  context.moveTo(centerX - 72, groundY);
-  context.lineTo(width - 22, groundY);
+  context.moveTo(padding.left, groundY);
+  context.lineTo(width - padding.right, groundY);
   context.stroke();
 
   if (groundY < height - 31 && groundY > padding.top) {
     context.fillStyle = "#929c8e";
     context.font = "9px system-ui, sans-serif";
-    context.fillText("0 m", width - 49, groundY - 6);
+    context.fillText("suelo", width - 48, groundY - 6);
   }
 
-  for (const scenario of savedScenarios) {
-    const { parameters } = scenario;
+  const drawPath = (parameters, color, dash, lineWidth) => {
+    const points = getTrajectory(parameters).points;
+    const stride = Math.max(1, Math.ceil(points.length / 120));
     context.beginPath();
-    context.setLineDash([3, 5]);
-    context.strokeStyle = `${scenario.color}70`;
-    context.lineWidth = 1.4;
+    context.setLineDash(dash);
+    context.strokeStyle = color;
+    context.lineWidth = lineWidth;
 
-    for (let index = 0; index <= 45; index += 1) {
-      const time = (getSimulationDuration(parameters) * index) / 45;
-      const pointY = yForHeight(calculateMotion(parameters, time).height);
+    for (let index = 0; index < points.length; index += stride) {
+      const point = points[index];
+      const pointX = xForPosition(point.horizontalPosition);
+      const pointY = yForHeight(point.height);
       if (index === 0) {
-        context.moveTo(centerX, pointY);
+        context.moveTo(pointX, pointY);
       } else {
-        context.lineTo(centerX, pointY);
+        context.lineTo(pointX, pointY);
       }
     }
 
+    const lastPoint = points[points.length - 1];
+    if ((points.length - 1) % stride !== 0) {
+      context.lineTo(
+        xForPosition(lastPoint.horizontalPosition),
+        yForHeight(lastPoint.height),
+      );
+    }
     context.stroke();
+  };
+
+  for (const scenario of savedScenarios) {
+    drawPath(scenario.parameters, `${scenario.color}90`, [3, 5], 1.4);
   }
+  drawPath(currentParameters, "#a8b99a", [3, 5], 1.5);
   context.setLineDash([]);
 
   const elapsedTime = animationProgress * getSimulationDuration(currentParameters);
-  const { height: bodyHeight } = calculateMotion(currentParameters, elapsedTime);
-  const bodyY = yForHeight(bodyHeight);
+  const body = calculateMotion(currentParameters, elapsedTime);
+  const bodyX = xForPosition(body.horizontalPosition);
+  const bodyY = yForHeight(body.height);
   const bodyRadius = Math.min(17, Math.max(12, width * 0.04));
-
-  context.strokeStyle = "#a8b99a";
-  context.lineWidth = 1.5;
-  context.setLineDash([4, 5]);
-  context.beginPath();
-  context.moveTo(centerX, padding.top);
-  context.lineTo(centerX, height - padding.bottom);
-  context.stroke();
-  context.setLineDash([]);
 
   context.shadowColor = "rgb(65 89 47 / 19%)";
   context.shadowBlur = 12;
   context.shadowOffsetY = 3;
   context.beginPath();
-  context.arc(centerX, bodyY, bodyRadius, 0, Math.PI * 2);
+  context.arc(bodyX, bodyY, bodyRadius, 0, Math.PI * 2);
   context.fillStyle = "#c3f261";
   context.fill();
   context.shadowColor = "transparent";
@@ -319,14 +416,18 @@ function drawAnimation() {
   context.strokeStyle = "#9dc74d";
   context.stroke();
   context.beginPath();
-  context.arc(centerX - bodyRadius * 0.28, bodyY - bodyRadius * 0.3, bodyRadius * 0.18, 0, Math.PI * 2);
+  context.arc(bodyX - bodyRadius * 0.28, bodyY - bodyRadius * 0.3, bodyRadius * 0.18, 0, Math.PI * 2);
   context.fillStyle = "rgb(255 255 255 / 82%)";
   context.fill();
 
   context.fillStyle = "#72806d";
   context.font = "10px system-ui, sans-serif";
   context.textAlign = "center";
-  context.fillText(`${formatNumber(bodyHeight)} m`, centerX, Math.max(14, bodyY - bodyRadius - 10));
+  context.fillText(
+    `x ${formatNumber(body.horizontalPosition)} m · h ${formatNumber(body.height)} m`,
+    bodyX,
+    Math.max(14, bodyY - bodyRadius - 10),
+  );
   context.textAlign = "start";
 }
 
@@ -344,7 +445,7 @@ function drawChart() {
     for (let index = 0; index <= sampleCount; index += 1) {
       const time = (getSimulationDuration(parameters) * index) / sampleCount;
       const result = calculateMotion(parameters, time);
-      allValues.push(selectedChart === "position" ? result.height : result.velocity);
+      allValues.push(result[selectedChart]);
     }
   }
 
@@ -413,7 +514,7 @@ function drawChart() {
     for (let index = 0; index <= sampleCount; index += 1) {
       const time = (getSimulationDuration(parameters) * index) / sampleCount;
       const result = calculateMotion(parameters, time);
-      const value = selectedChart === "position" ? result.height : result.velocity;
+      const value = result[selectedChart];
       const x = xForTime(time);
       const y = yForValue(value);
       if (index === 0) {
@@ -466,9 +567,9 @@ function renderComparisonTable() {
     row.append(nameCell);
     for (const value of [
       `${formatNumber(parameters.mass)} kg`,
-      `${formatNumber(result.acceleration)} m/s²`,
-      `${formatNumber(result.height)} m`,
-      `${formatNumber(result.velocity)} m/s`,
+      `${formatNumber(duration)} s`,
+      `${formatNumber(result.horizontalPosition)} m`,
+      `${formatNumber(Math.hypot(result.horizontalVelocity, result.velocity))} m/s`,
     ]) {
       const cell = document.createElement("td");
       cell.textContent = value;
@@ -631,15 +732,15 @@ document.querySelector(".segmented-control").addEventListener("click", (event) =
   }
 
   selectedChart = button.dataset.chart;
+  const chartOption = CHART_OPTIONS[selectedChart];
   for (const segment of document.querySelectorAll(".segment-button")) {
     const isActive = segment === button;
     segment.classList.toggle("is-active", isActive);
     segment.setAttribute("aria-pressed", String(isActive));
   }
 
-  document.querySelector("#chart-title").textContent =
-    selectedChart === "position" ? "Gráfica de posición" : "Gráfica de velocidad";
-  document.querySelector("#chart-unit").textContent = selectedChart === "position" ? "m" : "m/s";
+  document.querySelector("#chart-title").textContent = chartOption.title;
+  document.querySelector("#chart-unit").textContent = chartOption.unit;
   drawChart();
 });
 
