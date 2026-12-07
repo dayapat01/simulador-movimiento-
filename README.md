@@ -2,6 +2,8 @@
 
 Aplicación web interactiva para explorar y comparar el movimiento vertical de un cuerpo. No requiere instalar dependencias.
 
+**Abrir simulador:** https://dayapat01.github.io/simulador-movimiento-/
+
 ## Cómo usarlo
 
 Abre `index.html` en un navegador moderno o sirve la carpeta con cualquier servidor web estático. Cambia la masa, la velocidad inicial, la aceleración adicional, la fuerza, la gravedad, el área frontal o la altura inicial para actualizar la simulación y los resultados. El tiempo se calcula automáticamente hasta que el cuerpo llega al suelo. Usa **Iniciar** para ver la animación, alterna entre las gráficas de posición y velocidad y guarda escenarios para compararlos.
