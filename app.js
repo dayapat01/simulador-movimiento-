@@ -6,7 +6,6 @@ const INITIAL_VALUES = {
   acceleration: 0,
   force: 0,
   gravity: 9.81,
-  duration: 3,
   initialHeight: 0,
 };
 
@@ -57,13 +56,14 @@ function readParameters() {
     parameters[key] = value;
   }
 
-  const finalResult = calculateMotion(parameters, parameters.duration);
+  const duration = getSimulationDuration(parameters);
+  const finalResult = calculateMotion(parameters, duration);
   const vertexTime =
     finalResult.acceleration === 0
       ? null
       : -parameters.initialVelocity / finalResult.acceleration;
   const vertexResult =
-    vertexTime !== null && vertexTime > 0 && vertexTime < parameters.duration
+    vertexTime !== null && vertexTime > 0 && vertexTime < duration
       ? calculateMotion(parameters, vertexTime)
       : null;
   if (
@@ -92,6 +92,38 @@ function calculateMotion(parameters, time) {
   };
 }
 
+function getSimulationDuration(parameters) {
+  const acceleration =
+    parameters.acceleration +
+    parameters.force / parameters.mass -
+    parameters.gravity;
+  const height = parameters.initialHeight;
+  const velocity = parameters.initialVelocity;
+
+  if (Math.abs(acceleration) < 1e-9) {
+    if (Math.abs(velocity) < 1e-9) {
+      return height === 0 ? 1 : 10;
+    }
+    const root = -height / velocity;
+    return root > 1e-6 ? root : 10;
+  }
+
+  const discriminant = velocity * velocity - 2 * acceleration * height;
+  if (discriminant >= 0) {
+    const squareRoot = Math.sqrt(discriminant);
+    const roots = [
+      (-velocity - squareRoot) / acceleration,
+      (-velocity + squareRoot) / acceleration,
+    ].filter((root) => root > 1e-6);
+
+    if (roots.length > 0) {
+      return Math.min(...roots);
+    }
+  }
+
+  return 10;
+}
+
 function formatNumber(value) {
   if (!Number.isFinite(value)) {
     return "—";
@@ -105,12 +137,13 @@ function formatNumber(value) {
 }
 
 function updateResults(parameters) {
-  const result = calculateMotion(parameters, parameters.duration);
+  const duration = getSimulationDuration(parameters);
+  const result = calculateMotion(parameters, duration);
   document.querySelector("#position-result").textContent = formatNumber(result.height);
   document.querySelector("#velocity-result").textContent = formatNumber(result.velocity);
   document.querySelector("#net-acceleration-result").textContent = formatNumber(result.acceleration);
-  playbackTime.innerHTML = `${formatNumber(animationProgress * parameters.duration)} <span>/ ${formatNumber(parameters.duration)} s</span>`;
-  stageTime.textContent = `t = ${formatNumber(animationProgress * parameters.duration)} s`;
+  playbackTime.innerHTML = `${formatNumber(animationProgress * duration)} <span>/ ${formatNumber(duration)} s</span>`;
+  stageTime.textContent = `t = ${formatNumber(animationProgress * duration)} s`;
   progressBar.style.width = `${animationProgress * 100}%`;
 }
 
@@ -137,7 +170,7 @@ function getHeightBounds(scenarios) {
   let maximum = 0;
 
   for (const { parameters } of scenarios) {
-    const duration = parameters.duration;
+    const duration = getSimulationDuration(parameters);
     const points = [0, duration];
     const acceleration = calculateMotion(parameters, 0).acceleration;
 
@@ -195,7 +228,7 @@ function drawAnimation() {
     context.lineWidth = 1.4;
 
     for (let index = 0; index <= 45; index += 1) {
-      const time = (parameters.duration * index) / 45;
+      const time = (getSimulationDuration(parameters) * index) / 45;
       const pointY = yForHeight(calculateMotion(parameters, time).height);
       if (index === 0) {
         context.moveTo(centerX, pointY);
@@ -208,7 +241,7 @@ function drawAnimation() {
   }
   context.setLineDash([]);
 
-  const elapsedTime = animationProgress * currentParameters.duration;
+  const elapsedTime = animationProgress * getSimulationDuration(currentParameters);
   const { height: bodyHeight } = calculateMotion(currentParameters, elapsedTime);
   const bodyY = yForHeight(bodyHeight);
   const bodyRadius = Math.min(17, Math.max(12, width * 0.04));
@@ -253,13 +286,13 @@ function drawChart() {
   const plotWidth = width - margin.left - margin.right;
   const plotHeight = height - margin.top - margin.bottom;
   const scenarios = getVisibleScenarios();
-  const maxDuration = Math.max(...scenarios.map(({ parameters }) => parameters.duration));
+  const maxDuration = Math.max(...scenarios.map(({ parameters }) => getSimulationDuration(parameters)));
   const sampleCount = 100;
   const allValues = [];
 
   for (const { parameters } of scenarios) {
     for (let index = 0; index <= sampleCount; index += 1) {
-      const time = (parameters.duration * index) / sampleCount;
+      const time = (getSimulationDuration(parameters) * index) / sampleCount;
       const result = calculateMotion(parameters, time);
       allValues.push(selectedChart === "position" ? result.height : result.velocity);
     }
@@ -328,7 +361,7 @@ function drawChart() {
     context.lineCap = "round";
 
     for (let index = 0; index <= sampleCount; index += 1) {
-      const time = (parameters.duration * index) / sampleCount;
+      const time = (getSimulationDuration(parameters) * index) / sampleCount;
       const result = calculateMotion(parameters, time);
       const value = selectedChart === "position" ? result.height : result.velocity;
       const x = xForTime(time);
@@ -368,7 +401,8 @@ function renderComparisonTable() {
 
   for (const scenario of savedScenarios) {
     const { parameters, name, color, id } = scenario;
-    const result = calculateMotion(parameters, parameters.duration);
+    const duration = getSimulationDuration(parameters);
+    const result = calculateMotion(parameters, duration);
     const row = document.createElement("tr");
     const nameCell = document.createElement("td");
     const scenarioName = document.createElement("span");
@@ -465,7 +499,7 @@ form.addEventListener("input", () => {
 
   if (parameters === null) {
     formMessage.textContent =
-      "Revisa los valores: la masa y el tiempo deben ser positivos y el resultado debe ser finito.";
+      "Revisa los valores: la masa debe ser positiva y el movimiento debe tener un resultado finito.";
     isFormValid = false;
     stopAnimation();
     animationProgress = 0;

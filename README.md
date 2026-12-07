@@ -4,7 +4,7 @@ Aplicación web interactiva para explorar y comparar el movimiento vertical de u
 
 ## Cómo usarlo
 
-Abre `index.html` en un navegador moderno o sirve la carpeta con cualquier servidor web estático. Cambia la masa, la velocidad inicial, la aceleración adicional, la fuerza, la gravedad, el tiempo o la altura inicial para actualizar la simulación y los resultados. Usa **Iniciar** para ver la animación, alterna entre las gráficas de posición y velocidad y guarda escenarios para compararlos.
+Abre `index.html` en un navegador moderno o sirve la carpeta con cualquier servidor web estático. Cambia la masa, la velocidad inicial, la aceleración adicional, la fuerza, la gravedad o la altura inicial para actualizar la simulación y los resultados. El tiempo se calcula automáticamente hasta que el cuerpo llega al suelo. Usa **Iniciar** para ver la animación, alterna entre las gráficas de posición y velocidad y guarda escenarios para compararlos.
 
 ## Modelo físico
 
@@ -16,4 +16,4 @@ h(t)   = h₀ + v₀ · t + ½ · a_neta · t²
 v(t)   = v₀ + a_neta · t
 ```
 
-La masa debe ser mayor que cero y el tiempo final debe ser positivo. Se pueden guardar hasta cinco escenarios para compararlos con el escenario actual.
+La masa debe ser mayor que cero y la altura inicial debe permitir un cálculo válido. Se pueden guardar hasta cinco escenarios para compararlos con el escenario actual.
